@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+dist/
+build/
+
+# Environment Variables (Protect your secrets!)
+.env
+
+# Terraform (Protect your infrastructure state)
+.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfvars
+
+# IDE settings
+.vscode/
+.idea/
