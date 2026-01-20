@@ -1,93 +1,221 @@
-# fullstack-aws-deployment
+# Automated Full Stack Deployment on AWS
+**Author:** Pawan  
+**Status:** ✅ Deployed & Live
 
+**Tech Stack:** React (Vite) | Node.js (Express) | PostgreSQL (AWS RDS) | Terraform | Docker | GitLab CI/CD
 
+## 📖 Overview
+This project demonstrates a complete DevOps Lifecycle. It automatically provisions cloud infrastructure using Terraform and deploys a distributed full-stack application using GitLab CI/CD pipelines.
 
-## Getting started
+### Architecture
+*   **Infrastructure:** AWS VPC, Public Subnets, Internet Gateway.
+*   **Compute:** EC2 Instance (Ubuntu 24.04) hosting Docker containers.
+*   **Database:** AWS RDS (PostgreSQL 16) inside a private security group.
+*   **Automation:** GitLab CI builds Docker images and pushes them to EC2.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
+## 📂 Project Structure
+```text
+.
+├── backend                 # Node.js Express API
+│   ├── db.js
+│   ├── Dockerfile
+│   ├── index.js
+│   └── package.json
+├── database                # SQL Initialization scripts
+│   └── init.sql
+├── docker-compose.yml      # Local development orchestration
+├── frontend                # React Vite Application
+│   ├── Dockerfile
+│   ├── src
+│   └── vite.config.js
+└── pawan-infra             # Terraform Infrastructure as Code
+    ├── compute.tf          # EC2 Instance & User Data
+    ├── database.tf         # RDS PostgreSQL Instance
+    ├── iam.tf              # Gitlab User Permissions
+    ├── outputs.tf          # IP & Endpoint Outputs
+    ├── provider.tf         # AWS Provider (Hyderabad Region)
+    ├── security.tf         # Security Groups (Firewalls)
+    └── vpc.tf              # Networking (VPC, Subnets, IGW)
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/pawanmkolachippu/fullstack-aws-deployment.git
-git branch -M main
-git push -uf origin main
+
+## 🛠️ Phase 1: Local Setup & Security
+Before touching the cloud, we secured our credentials and local environment.
+
+### 1. Generate SSH Keys (The "Keys to the Castle")
+Used to securely access the EC2 instance without passwords.
+```bash
+# Generate a new key pair
+ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_rsa
+
+# View the Public Key (for Terraform)
+cat ~/.ssh/id_rsa.pub
+
+# View the Private Key (for GitLab)
+cat ~/.ssh/id_rsa
 ```
 
-## Integrate with your tools
+### 2. AWS IAM User Setup
+We created a dedicated "Bot User" (`gitlab-runner-bot`) so GitLab can talk to AWS without using Root credentials.
+*   **Permissions:** `AmazonEC2FullAccess`, `AmazonRDSFullAccess`.
+*   **Credentials:** Access Key ID (`AKIA...`) & Secret Access Key.
 
-* [Set up project integrations](https://gitlab.com/pawanmkolachippu/fullstack-aws-deployment/-/settings/integrations)
+## 🏗️ Phase 2: Infrastructure as Code (Terraform)
+We replaced manual clicking in the AWS Console with code.
 
-## Collaborate with your team
+### 1. The Infrastructure (`pawan-infra/`)
+*   **vpc.tf:** Created a custom Network (VPC) + Internet Gateway.
+*   **compute.tf:** Provisioned the EC2 Server.
+*   **database.tf:** Provisioned the RDS PostgreSQL Database.
+*   **security.tf:** Configured Firewalls (Security Groups).
+    *   *App SG:* Allowed Ports 22 (SSH), 80 (Frontend), 5000 (Backend API).
+    *   *DB SG:* Allowed Port 5432 only from the App Server.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+#### 📦 Provisioned Resources (Terraform State)
+These are the actual AWS resources created by our code:
+```text
+data.aws_ami.ubuntu
+aws_db_instance.postgres
+aws_db_subnet_group.db_subnet
+aws_iam_access_key.gitlab_key
+aws_iam_user.gitlab_runner
+aws_iam_user_policy.s3_access
+aws_instance.app_server
+aws_internet_gateway.gw
+aws_key_pair.deployer
+aws_route_table.public_rt
+aws_route_table_association.public_assoc
+aws_security_group.app_sg
+aws_security_group.db_sg
+aws_subnet.private
+aws_subnet.private_b
+aws_subnet.public
+aws_vpc.main
+```
 
-## Test and Deploy
+### 2. Terraform Commands
+```bash
+cd pawan-infra
 
-Use the built-in continuous integration in GitLab.
+# Initialize Terraform plugins
+terraform init
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+# Preview changes
+terraform plan
 
-***
+# Build the Infrastructure
+terraform apply
+```
 
-# Editing this README
+### 3. Retrieve Secrets
+Terraform hid the sensitive keys. We revealed them with:
+```bash
+# Get the IP Address
+terraform output public_ip
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+# Get the Database URL
+terraform output db_endpoint
 
-## Suggestions for a good README
+# Get the Secret Key for GitLab
+terraform output -raw gitlab_secret_key
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## 🔄 Phase 3: The CI/CD Pipeline
+We automated deployment so we never have to copy files manually.
 
-## Name
-Choose a self-explaining name for your project.
+### 1. GitLab Variables (The Bridge)
+Configured in **Settings > CI/CD > Variables**:
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+| Key | Purpose |
+| :--- | :--- |
+| `SSH_PRIVATE_KEY` | Allows GitLab to SSH into EC2 (Copy the WHOLE block!). |
+| `SERVER_IP` | The EC2 Public IP from Terraform. |
+| `DB_HOST` | The RDS Endpoint (without `:5432`). |
+| `DB_PASSWORD` | The secure database password. |
+| `AWS_ACCESS_KEY_ID` | For future AWS CLI commands. |
+| `AWS_SECRET_ACCESS_KEY` | For future AWS CLI commands. |
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+### 2. The Pipeline (`.gitlab-ci.yml`)
+The pipeline performs these steps automatically on every git push:
+1.  **Connect:** SSH into the EC2 server.
+2.  **Transfer:** SCP the project files.
+3.  **Build:** Run `docker build` for Frontend and Backend separately.
+4.  **Deploy:**
+    *   **Backend:** Runs on Port 5000 (Linked to RDS).
+    *   **Frontend:** Runs on Port 80 (Mapped to container port 5173).
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+## 🔧 Phase 4: Troubleshooting (The "Battle Scars")
+This project wasn't easy. Here are the critical issues we faced and fixed.
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+### ❌ Issue 1: "Permission Denied (publickey)" / Libcrypto Error
+*   **Cause:** The SSH Private Key in GitLab was missing the headers or had formatting errors.
+*   **Fix:** Copied the entire key from `-----BEGIN...` to `-----END...` directly from `cat ~/.ssh/id_rsa`.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+### ❌ Issue 2: "Address already in use: 80"
+*   **Cause:** The server came with Nginx pre-installed, blocking our Docker container.
+*   **Fix:**
+    ```bash
+    sudo systemctl stop nginx
+    sudo systemctl disable nginx
+    ```
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+### ❌ Issue 3: 500 Internal Server Error (Missing Tables)
+*   **Cause:** The RDS database was created, but it was empty. The backend crashed trying to write to a "users" table.
+*   **Fix:** Manually ran the initialization script from the server:
+    ```bash
+    sudo apt install postgresql-client -y
+    psql -h $DB_HOST -U pawanadmin -d pawandb -f ~/cloud-project/database/init.sql
+    ```
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+### ❌ Issue 4: The "Localhost Trap"
+*   **Cause:** Frontend was trying to fetch `localhost:5000`. This failed because the API is on AWS, not the user's laptop.
+*   **Fix:** Updated Frontend API URL to `http://<YOUR_EC2_IP>:5000`.
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+## ✅ Phase 5: Verification & Success
+How to prove the system works.
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+1.  **Access the App**
+    *   Visit: `http://<YOUR_EC2_IP>`
+    *   Frontend loads successfully.
+    *   Users fetched from RDS Database.
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+2.  **Check Backend Logs**
+    SSH into the server and run:
+    ```bash
+    sudo docker logs my-backend
+    # Output: "Server running on port 5000"
+    ```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+3.  **Check Database**
+    Connect to the DB and verify data persistence:
+    ```bash
+    psql -h <RDS_ENDPOINT> -U pawanadmin -d pawandb
+    # Run SQL:
+    SELECT * FROM users;
+    ```
 
-## License
-For open source projects, say how it is licensed.
+## 🚀 Final Commands Summary
+Use these for quick maintenance.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+**Deploy Code:**
+```bash
+git add .
+git commit -m "Update feature"
+git push origin main
+```
+
+**SSH into Server:**
+```bash
+ssh -i ~/.ssh/id_rsa ubuntu@<YOUR_EC2_IP>
+```
+
+**Restart Containers Manually (If needed):**
+```bash
+sudo docker restart my-backend
+sudo docker restart my-frontend
+```
+
+**Destroy Infrastructure (To save money):**
+```bash
+cd pawan-infra
+terraform destroy
+```
